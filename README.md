@@ -18,6 +18,16 @@
 Better-Limits caps how many of a laggy or overpowered block each player and each team can have placed. Players see their
 count while building and can find every block they placed.
 
+## Screenshots
+
+| Count while placing | Every block of the team in `/limits` |
+|:-:|:-:|
+| ![Green "Soul Surge: 5/8 (Team: 11/16)" message above the hotbar, right after placing a Soul Surge on a machine](docs/screenshots/placement-count.png) | ![Block limits menu with the 11 Soul Surges of the team, and a tooltip with the owner, position, distance and Highlight action](docs/screenshots/team-blocks.png) |
+
+Clicking a block in the menu outlines it for 20 seconds, also through walls:
+
+![Aqua outline of a Soul Surge behind the wall, above a row of machines](docs/screenshots/highlight.png)
+
 ## Compatibility
 
 | | |
