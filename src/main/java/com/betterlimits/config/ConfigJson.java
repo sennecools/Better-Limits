@@ -32,6 +32,7 @@ final class ConfigJson {
         JsonObject root = new JsonObject();
         root.add(HELP, help());
         root.addProperty("blockFakePlayers", settings.blockFakePlayers());
+        root.addProperty("requireOwnClaim", settings.requireOwnClaim());
         root.add("limits", limits);
         return GSON.toJson(root) + "\n";
     }
@@ -41,6 +42,8 @@ final class ConfigJson {
         JsonObject help = new JsonObject();
         help.addProperty("blockFakePlayers", "Deny limited blocks to machines that place as a fake player. "
                 + "When false they count for the owner of the claimed chunk; unclaimed chunks are denied.");
+        help.addProperty("requireOwnClaim", "With FTB Chunks installed, only allow limited blocks in chunks "
+                + "claimed by the player's own team; unclaimed and allied chunks are denied.");
         help.addProperty("limits", "One entry per limit: name, blocks (\"namespace:id\") that share the caps, "
                 + "perPlayer and perTeam. -1 is unlimited, 0 forbids the block. A block may be in one entry only.");
         return help;
@@ -60,14 +63,16 @@ final class ConfigJson {
         Table root = new Table("", parse(json));
         root.discard(HELP);
         root.require("limits");
-        boolean blockFakePlayers = root.bool("blockFakePlayers", Settings.defaults().blockFakePlayers());
+        Settings defaults = Settings.defaults();
+        boolean blockFakePlayers = root.bool("blockFakePlayers", defaults.blockFakePlayers());
+        boolean requireOwnClaim = root.bool("requireOwnClaim", defaults.requireOwnClaim());
         Table limits = root.table("limits");
         root.done();
         List<LimitGroup> groups = new ArrayList<>();
         for (String id : limits.keys()) {
             groups.add(group(id, limits.table(id)));
         }
-        return new Settings(blockFakePlayers, groups);
+        return new Settings(blockFakePlayers, requireOwnClaim, groups);
     }
 
     private static LimitGroup group(String id, Table table) {

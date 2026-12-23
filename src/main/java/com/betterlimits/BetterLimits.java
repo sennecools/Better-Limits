@@ -3,13 +3,16 @@ package com.betterlimits;
 import com.betterlimits.command.LimitsCommands;
 import com.betterlimits.command.Permissions;
 import com.betterlimits.config.ConfigStore;
+import com.betterlimits.integration.FtbEvents;
 import com.betterlimits.mc.Controller;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -17,6 +20,7 @@ import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkDataEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -27,6 +31,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.UUID;
 
 @Mod(BetterLimits.MOD_ID)
 public final class BetterLimits {
@@ -34,10 +39,11 @@ public final class BetterLimits {
 
     private final ConfigStore config = new ConfigStore(FMLPaths.CONFIGDIR.get().resolve(MOD_ID + ".json"));
     // Only present while a server runs; commands register before that, so they read it through a supplier.
-    private Controller controller;
+    private volatile Controller controller;
 
-    public BetterLimits() {
+    public BetterLimits(IEventBus modEvents) {
         loadConfig();
+        modEvents.addListener(this::setup);
         IEventBus events = NeoForge.EVENT_BUS;
         events.addListener(this::registerCommands);
         events.addListener(Permissions::register);
@@ -45,6 +51,7 @@ public final class BetterLimits {
         events.addListener(this::serverStarted);
         events.addListener(this::serverTick);
         events.addListener(this::levelSaved);
+        events.addListener(this::chunkLoaded);
         events.addListener(this::chunkSaved);
         events.addListener(this::serverStopping);
         events.addListener(this::serverStopped);
@@ -58,6 +65,13 @@ public final class BetterLimits {
         events.addListener(this::playerLoggedOut);
         events.addListener(this::playerChangedDimension);
         events.addListener(this::playerRespawned);
+    }
+
+    // Enqueued because mods load in parallel and Architectury's listener lists are not synchronized.
+    private void setup(FMLCommonSetupEvent event) {
+        ModList mods = ModList.get();
+        event.enqueueWork(() -> FtbEvents.register(BetterLimits.class.getClassLoader(), mods.isLoaded("ftbteams"),
+                mods.isLoaded("ftbchunks"), this::ownershipChanged, this::unclaimed));
     }
 
     private void loadConfig() {
@@ -78,6 +92,8 @@ public final class BetterLimits {
 
     private void serverStarted(ServerStartedEvent event) {
         controller.warnUnknownBlocks();
+        // Migrates records from before this version, and catches up on changes made while the mod was absent.
+        controller.ownershipChanged();
     }
 
     private void serverTick(ServerTickEvent.Post event) {
@@ -90,6 +106,12 @@ public final class BetterLimits {
         if (controller != null && event.getLevel() instanceof ServerLevel level
                 && level.dimension() == Level.OVERWORLD) {
             controller.save();
+        }
+    }
+
+    private void chunkLoaded(ChunkEvent.Load event) {
+        if (controller != null && event.getLevel() instanceof ServerLevel level) {
+            controller.chunkLoaded(level, event.getChunk().getPos());
         }
     }
 
@@ -110,6 +132,20 @@ public final class BetterLimits {
     // Kept until here so that the last world save can retry a failed write.
     private void serverStopped(ServerStoppedEvent event) {
         controller = null;
+    }
+
+    private void ownershipChanged() {
+        Controller running = controller;
+        if (running != null) {
+            running.ownershipChanged();
+        }
+    }
+
+    private void unclaimed(String dimension, int chunkX, int chunkZ, UUID teamId, UUID ownerPlayer) {
+        Controller running = controller;
+        if (running != null) {
+            running.unclaimed(dimension, chunkX, chunkZ, teamId, ownerPlayer);
+        }
     }
 
     private void checkPlacement(BlockEvent.EntityPlaceEvent event) {

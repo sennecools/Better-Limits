@@ -29,7 +29,7 @@ class LimitEngineTest {
     private final Set<BlockKey> gone = new HashSet<>();
     private final Set<BlockKey> unloaded = new HashSet<>();
     private final Placements placements = new Placements(List.of());
-    private Settings settings = new Settings(true, List.of(SURGE));
+    private Settings settings = new Settings(true, false, List.of(SURGE));
     private final LimitEngine engine = new LimitEngine(() -> settings, placements,
             player -> team.contains(player) ? Set.copyOf(team) : Set.of(player),
             pos -> Optional.ofNullable(claimed.get(pos)),
@@ -141,7 +141,7 @@ class LimitEngineTest {
 
     @Test
     void machinesCountForTheClaimOwner() {
-        settings = new Settings(false, List.of(SURGE));
+        settings = new Settings(false, false, List.of(SURGE));
         team.addAll(Set.of(ANN, BOB));
         range(0, 20).forEach(pos -> claimed.put(pos, ANN));
 
@@ -168,7 +168,7 @@ class LimitEngineTest {
 
     @Test
     void machinesNeedOneClaimOwnerForEveryPosition() {
-        settings = new Settings(false, List.of(SURGE));
+        settings = new Settings(false, false, List.of(SURGE));
         claimed.put(at(0), ANN);
         claimed.put(at(1), BOB);
         Verdict denied = new Verdict(Outcome.NO_OWNER, null, null);
@@ -228,7 +228,7 @@ class LimitEngineTest {
     void recordsOfAnUnconfiguredGroupStay() {
         engine.record(ANN, SURGE, range(0, 2), 1);
         gone.addAll(range(0, 2));
-        settings = new Settings(true, List.of());
+        settings = new Settings(true, false, List.of());
 
         assertEquals(0, engine.verifyAll());
         assertEquals(0, engine.verifyTeam(ANN));

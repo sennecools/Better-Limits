@@ -3,7 +3,13 @@
   "package": "com.betterlimits.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "BlockItemMixin"
+    "BlockItemMixin",
+    "BlockStateBaseMixin",
+    "LevelChunkMixin",
+    "OritechPlacerMixin",
+    "PistonBaseBlockMixin",
+    "RenderBlockBEMixin",
+    "ServerPlayerGameModeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -34,10 +34,11 @@ final class Entries {
         return blocks == 1 ? "1 block away" : blocks + " blocks away";
     }
 
-    /** Whether the record still exists, unchanged, and belongs to the viewer's current team. */
+    /** Whether the record still exists, unchanged, and belongs to the viewer or their current team. */
     static boolean visible(LimitEngine engine, Settings settings, UUID viewer, Placement placement) {
         LimitGroup group = settings.group(placement.group());
-        return group != null && engine.list(viewer, group, true).contains(placement);
+        return group != null && (engine.list(viewer, group, false).contains(placement)
+                || engine.list(viewer, group, true).contains(placement));
     }
 
     static String count(int count, int cap) {

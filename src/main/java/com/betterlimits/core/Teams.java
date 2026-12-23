@@ -10,4 +10,9 @@ public interface Teams {
 
     /** The current members of the player's team, always including the player. */
     Set<UUID> members(UUID player);
+
+    /** The id of the player's current team, their own without one; throws {@link Claims.Unavailable} if unknown. */
+    default UUID teamId(UUID player) {
+        return player;
+    }
 }

@@ -17,23 +17,34 @@ public final class Settings {
     private static final Pattern BLOCK_ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     private final boolean blockFakePlayers;
+    private final boolean requireOwnClaim;
     private final Map<String, LimitGroup> groups = new LinkedHashMap<>();
     private final Map<String, LimitGroup> byBlock = new HashMap<>();
 
-    /** Throws IllegalArgumentException naming the bad config key. */
+    /** Requires an own claim, the default. */
     public Settings(boolean blockFakePlayers, List<LimitGroup> groups) {
+        this(blockFakePlayers, true, groups);
+    }
+
+    /** Throws IllegalArgumentException naming the bad config key. */
+    public Settings(boolean blockFakePlayers, boolean requireOwnClaim, List<LimitGroup> groups) {
         this.blockFakePlayers = blockFakePlayers;
+        this.requireOwnClaim = requireOwnClaim;
         groups.forEach(this::add);
     }
 
     public static Settings defaults() {
-        return new Settings(true, List.of(
+        return new Settings(true, true, List.of(
                 new LimitGroup("soul_surge", "Soul Surge", Set.of("industrialforegoingsouls:soul_surge"), 8, 16),
                 new LimitGroup("fertile_lily_pad", "Fertile Lily Pad", Set.of("reliquary:fertile_lily_pad"), 8, 16)));
     }
 
     public boolean blockFakePlayers() {
         return blockFakePlayers;
+    }
+
+    public boolean requireOwnClaim() {
+        return requireOwnClaim;
     }
 
     /** All groups in config order. */

@@ -11,6 +11,7 @@ import com.betterlimits.core.Placements;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -94,6 +95,18 @@ class EntriesTest {
 
         assertFalse(Entries.visible(engine, SETTINGS, ALICE, placement));
         assertTrue(Entries.visible(engine, SETTINGS, BOB, placement));
+    }
+
+    @Test
+    void formerMemberStillSeesTheirOwnBlockInTheOldTeamsClaim() {
+        UUID party = new UUID(9, 1);
+        Placement placement = new Placement(new BlockKey(OVERWORLD, 1, 64, 1), GROUP.id(), BOB, 1, party);
+        LimitEngine engine = new LimitEngine(() -> SETTINGS, new Placements(List.of(placement)), Set::of,
+                pos -> Optional.of(party), (pos, group) -> BlockProbe.State.PRESENT);
+
+        assertFalse(engine.list(BOB, GROUP, true).contains(placement));
+        assertTrue(Entries.visible(engine, SETTINGS, BOB, placement));
+        assertFalse(Entries.visible(engine, SETTINGS, ALICE, placement));
     }
 
     @Test

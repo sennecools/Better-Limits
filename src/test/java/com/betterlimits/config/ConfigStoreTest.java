@@ -39,6 +39,7 @@ class ConfigStoreTest {
 
     private static void assertSettings(Settings expected, Settings actual) {
         assertEquals(expected.blockFakePlayers(), actual.blockFakePlayers());
+        assertEquals(expected.requireOwnClaim(), actual.requireOwnClaim());
         assertEquals(List.copyOf(expected.groups()), List.copyOf(actual.groups()));
     }
 
@@ -56,6 +57,7 @@ class ConfigStoreTest {
         Settings settings = new ConfigStore(file()).get();
 
         assertTrue(settings.blockFakePlayers());
+        assertTrue(settings.requireOwnClaim());
         assertEquals(List.of(
                 new LimitGroup("soul_surge", "Soul Surge", Set.of("industrialforegoingsouls:soul_surge"), 8, 16),
                 new LimitGroup("fertile_lily_pad", "Fertile Lily Pad", Set.of("reliquary:fertile_lily_pad"), 8, 16)),
@@ -81,7 +83,7 @@ class ConfigStoreTest {
     @Test
     void roundTripKeepsEveryValueAndTheOrder() {
         Set<String> blocks = new LinkedHashSet<>(List.of("mod:z/one", "mod:a", "other-mod:m.x"));
-        Settings settings = new Settings(false, List.of(new LimitGroup("z", "Zed's <best>", blocks, -1, 0),
+        Settings settings = new Settings(false, false, List.of(new LimitGroup("z", "Zed's <best>", blocks, -1, 0),
                 new LimitGroup("a", "Ay", Set.of("mod:b"), 0, -1)));
 
         Settings read = ConfigJson.read(ConfigJson.write(settings));
@@ -99,6 +101,27 @@ class ConfigStoreTest {
         assertFalse(store.get().blockFakePlayers());
         assertTrue(store.get().groups().isEmpty());
         assertEquals(json, Files.readString(file()));
+    }
+
+    @Test
+    void existingFilesWithoutRequireOwnClaimRequireIt() throws IOException {
+        String json = "{\"blockFakePlayers\": false, \"limits\": {}}";
+        ConfigStore store = storeWith(json);
+        store.reload();
+
+        assertTrue(store.get().requireOwnClaim());
+        assertEquals(json, Files.readString(file()));
+
+        Files.writeString(file(), "{\"requireOwnClaim\": false, \"limits\": {}}");
+        store.reload();
+
+        assertFalse(store.get().requireOwnClaim());
+        assertTrue(store.get().blockFakePlayers());
+    }
+
+    @Test
+    void constructorWithoutRequireOwnClaimRequiresIt() {
+        assertTrue(new Settings(false, List.of()).requireOwnClaim());
     }
 
     @Test
@@ -120,6 +143,7 @@ class ConfigStoreTest {
         invalid.put("{\"limits\": []}", "limits");
         invalid.put("{\"limits\": {}, \"limit\": {}}", "limit is not a known setting");
         invalid.put("{\"limits\": {}, \"blockFakePlayers\": 1}", "blockFakePlayers");
+        invalid.put("{\"limits\": {}, \"requireOwnClaim\": \"yes\"}", "requireOwnClaim must be true or false");
         invalid.put(limits("\"a\": 1"), "limits.a");
         invalid.put(limits("\"a\": {\"blocks\": [\"mod:a\"], \"perPlayer\": 1, \"perTeam\": 1}"), "limits.a.name");
         invalid.put(limits("\"a\": {\"name\": \"A\", \"perPlayer\": 1, \"perTeam\": 1}"), "limits.a.blocks");

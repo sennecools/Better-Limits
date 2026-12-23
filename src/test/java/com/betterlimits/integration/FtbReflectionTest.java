@@ -14,7 +14,11 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FtbReflectionTest {
     private static final UUID PLAYER = new UUID(0, 1);
@@ -68,21 +72,30 @@ class FtbReflectionTest {
     void absentModsAreNotLookedUp() {
         assertSame(Teams.SOLO, FtbTeams.load(loader(API), false));
         assertSame(Claims.NONE, FtbChunks.load(loader(API), false));
+
+        assertEquals(PLAYER, Teams.SOLO.teamId(PLAYER));
+        assertFalse(Claims.NONE.installed());
+        assertEquals(Optional.empty(), Claims.NONE.claim(POS));
     }
 
     @Test
-    void installedWithoutApiFallsBack() {
-        assertSame(Teams.SOLO, FtbTeams.load(loader(Map.of()), true));
-        assertSame(Claims.NONE, FtbChunks.load(loader(Map.of()), true));
+    void installedWithoutApiIsUnavailable() {
+        assertUnsupported(Map.of());
     }
 
     @Test
-    void changedApiFallsBack() {
+    void changedApiIsUnavailable() {
         Map<String, Class<?>> changed = new HashMap<>(API);
         changed.put(FtbTeams.TEAM, Object.class);
 
-        assertSame(Teams.SOLO, FtbTeams.load(loader(changed), true));
-        assertSame(Claims.NONE, FtbChunks.load(loader(changed), true));
+        assertUnsupported(changed);
+    }
+
+    private static void assertUnsupported(Map<String, Class<?>> classes) {
+        Teams teams = FtbTeams.load(loader(classes), true);
+        assertEquals(Set.of(PLAYER), teams.members(PLAYER));
+        assertThrows(Claims.Unavailable.class, () -> teams.teamId(PLAYER));
+        assertUnavailable(FtbChunks.load(loader(classes), true));
     }
 
     @Test
@@ -99,7 +112,36 @@ class FtbReflectionTest {
     }
 
     @Test
-    void teamsWithoutManagerOrWithAFailureAreSolo() {
+    void teamIdIsThatOfTheCurrentTeam() {
+        Teams teams = teams();
+        FakeTeams.instance.manager.teams.put(PLAYER, new FakeTeam(PLAYER, NOBODY, Set.of(PLAYER), true));
+        assertEquals(PLAYER, teams.teamId(PLAYER));
+
+        FakeTeams.instance.manager.teams.put(PLAYER, new FakeTeam(PLAYER, Set.of(PLAYER, MATE)));
+        assertEquals(TEAM_ID, teams.teamId(PLAYER));
+    }
+
+    @Test
+    void unavailableTeamsHaveNoTeamId() {
+        Teams teams = teams();
+        FakeTeams.instance.manager.teams.put(PLAYER, new FakeTeam(PLAYER, Set.of(PLAYER, MATE)));
+
+        FakeTeams.instance.loaded = false;
+        assertThrows(Claims.Unavailable.class, () -> teams.teamId(PLAYER));
+
+        FakeTeams.instance.loaded = true;
+        FakeTeams.instance.manager.fail = true;
+        assertThrows(Claims.Unavailable.class, () -> teams.teamId(PLAYER));
+
+        FakeTeams.instance.manager.fail = false;
+        assertEquals(TEAM_ID, teams.teamId(PLAYER));
+
+        FakeTeams.instance = null;
+        assertThrows(Claims.Unavailable.class, () -> teams.teamId(PLAYER));
+    }
+
+    @Test
+    void membersWithoutManagerOrWithAFailureAreSolo() {
         Teams teams = teams();
         FakeTeams.instance.manager.teams.put(PLAYER, new FakeTeam(PLAYER, Set.of(PLAYER, MATE)));
 
@@ -142,20 +184,70 @@ class FtbReflectionTest {
     }
 
     @Test
-    void claimsWithoutManagerOrWithAFailureAreEmpty() {
+    void claimCarriesTheTeamAndItsOwner() {
+        Claims claims = claims();
+        assertTrue(claims.installed());
+        assertEquals(Optional.empty(), claims.claim(POS));
+
+        claim(MATE);
+        assertEquals(Optional.of(new Claims.Claim(TEAM_ID, MATE)), claims.claim(POS));
+        assertEquals(Optional.empty(), claims.claim(new BlockKey("minecraft:overworld", -1, 64, 33)));
+        assertEquals(Optional.empty(), claims.claim(new BlockKey("minecraft:the_nether", 0, 64, 33)));
+    }
+
+    @Test
+    void claimOfAPlayerWithoutPartyIsHeldByThatPlayer() {
+        claim(new FakeTeam(PLAYER, NOBODY, Set.of(PLAYER), true));
+        assertEquals(Optional.of(new Claims.Claim(PLAYER, PLAYER)), claims().claim(POS));
+    }
+
+    @Test
+    void serverTeamClaimIsStillAClaim() {
+        claim(NOBODY);
+        assertEquals(Optional.of(TEAM_ID), claims().claim(POS).map(Claims.Claim::teamId));
+    }
+
+    @Test
+    void ownAndForeignClaimsAreToldApartByTeam() {
+        Teams teams = teams();
+        FakeTeam party = new FakeTeam(MATE, Set.of(PLAYER, MATE));
+        FakeTeams.instance.manager.teams.put(PLAYER, party);
+        FakeTeams.instance.manager.teams.put(MATE, party);
+        FakeTeams.instance.manager.teams.put(STRANGER, new FakeTeam(STRANGER, NOBODY, Set.of(STRANGER), true));
+        claim(party);
+
+        UUID claimant = claims().claim(POS).orElseThrow().teamId();
+        assertEquals(claimant, teams.teamId(PLAYER));
+        assertEquals(claimant, teams.teamId(MATE));
+        assertNotEquals(claimant, teams.teamId(STRANGER));
+    }
+
+    @Test
+    void unavailableClaimsAreNotReportedAsUnclaimed() {
         Claims claims = claims();
         claim(MATE);
 
         FakeChunks.instance.loaded = false;
-        assertEquals(Optional.empty(), claims.owner(POS));
+        assertUnavailable(claims);
 
         FakeChunks.instance.loaded = true;
         FakeChunks.instance.manager.fail = true;
-        assertEquals(Optional.empty(), claims.owner(POS));
+        assertUnavailable(claims);
+        assertUnavailable(claims);
 
         FakeChunks.instance.manager.fail = false;
-        assertEquals(Optional.of(MATE), claims.owner(POS));
-        assertEquals(Optional.empty(), claims.owner(new BlockKey("Not A Dimension", 0, 0, 0)));
+        assertEquals(Optional.of(new Claims.Claim(TEAM_ID, MATE)), claims.claim(POS));
+
+        claim((FakeTeam) null);
+        assertUnavailable(claims);
+
+        FakeChunks.instance = null;
+        assertUnavailable(claims);
+    }
+
+    private static void assertUnavailable(Claims claims) {
+        assertTrue(claims.installed());
+        assertThrows(Claims.Unavailable.class, () -> claims.claim(POS));
     }
 
     private static void claim(UUID owner) {

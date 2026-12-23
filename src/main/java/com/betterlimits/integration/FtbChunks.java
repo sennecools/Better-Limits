@@ -66,36 +66,63 @@ public final class FtbChunks implements Claims {
         try {
             return new FtbChunks(loader);
         } catch (ReflectiveOperationException | LinkageError incompatible) {
-            LOGGER.warn("FTB Chunks has an unsupported API; claims have no known owner", incompatible);
-            return Claims.NONE;
+            LOGGER.warn("FTB Chunks has an unsupported API; claims are unavailable", incompatible);
+            return new Unsupported(incompatible);
         }
     }
 
     @Override
     public Optional<UUID> owner(BlockKey pos) {
         try {
+            return claim(pos).map(Claim::ownerPlayer);
+        } catch (Unavailable unknown) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<Claim> claim(BlockKey pos) {
+        try {
             Object instance = api.invoke();
             if (instance == null || !(boolean) managerLoaded.invoke(instance)) {
-                return Optional.empty();
+                throw new Unavailable("FTB Chunks is not ready");
             }
             ResourceKey<?> dimension = ResourceKey.create(Registries.DIMENSION,
                     ResourceLocation.parse(pos.dimension()));
             Object chunk = chunkAt.invoke(manager.invoke(instance),
                     newPos.invoke(dimension, pos.chunkX(), pos.chunkZ()));
-            if (chunk == null) {
-                return Optional.empty();
-            }
-            Object claimant = team.invoke(teamData.invoke(chunk));
-            // The team of a player without a party reports no owner; its id is the player's.
-            UUID owner = (UUID) ((boolean) isPlayerTeam.invoke(claimant) ? teamId : teamOwner).invoke(claimant);
+            Optional<Claim> claim = chunk == null ? Optional.empty()
+                    : Optional.of(claimOf(team.invoke(teamData.invoke(chunk))));
             failureLogged = false;
-            return Optional.ofNullable(owner).filter(id -> !id.equals(Util.NIL_UUID));
+            return claim;
+        } catch (Unavailable notReady) {
+            throw notReady;
         } catch (Throwable failure) {
             if (!failureLogged) {
                 failureLogged = true;
-                LOGGER.warn("FTB Chunks lookup failed; claims have no known owner", failure);
+                LOGGER.warn("FTB Chunks lookup failed; claims are unavailable", failure);
             }
+            throw new Unavailable("FTB Chunks lookup failed", failure);
+        }
+    }
+
+    private Claim claimOf(Object claimant) throws Throwable {
+        UUID id = (UUID) teamId.invoke(claimant);
+        // The team of a player without a party reports no owner; its id is the player's.
+        UUID owner = (boolean) isPlayerTeam.invoke(claimant) ? id : (UUID) teamOwner.invoke(claimant);
+        return new Claim(id, Util.NIL_UUID.equals(owner) ? null : owner);
+    }
+
+    /** An installed FTB Chunks whose claims cannot be read. */
+    private record Unsupported(Throwable cause) implements Claims {
+        @Override
+        public Optional<UUID> owner(BlockKey pos) {
             return Optional.empty();
+        }
+
+        @Override
+        public Optional<Claim> claim(BlockKey pos) {
+            throw new Unavailable("FTB Chunks has an unsupported API", cause);
         }
     }
 }

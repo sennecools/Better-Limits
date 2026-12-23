@@ -5,6 +5,7 @@ import com.betterlimits.core.Placement;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
@@ -30,7 +31,9 @@ import java.util.UUID;
 
 /** The placement records on disk, replaced atomically as a whole. */
 public final class PlacementFile {
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+    /** Its rows have no teamId. */
+    private static final int LEGACY_VERSION = 1;
     private static final TypeAdapter<JsonElement> JSON = new Gson().getAdapter(JsonElement.class);
 
     private final Path file;
@@ -79,6 +82,7 @@ public final class PlacementFile {
             row.addProperty("group", placement.group());
             row.addProperty("owner", placement.owner().toString());
             row.addProperty("placedAt", placement.placedAt());
+            row.addProperty("teamId", placement.teamId() == null ? null : placement.teamId().toString());
             rows.add(row);
         }
         JsonObject root = new JsonObject();
@@ -94,7 +98,7 @@ public final class PlacementFile {
             throw new IllegalArgumentException("expected a single object");
         }
         int version = number(root, "version").intValueExact();
-        if (version != VERSION) {
+        if (version != VERSION && version != LEGACY_VERSION) {
             throw new IllegalArgumentException("unsupported version " + version);
         }
         if (!(root.get("placements") instanceof JsonArray rows)) {
@@ -105,16 +109,20 @@ public final class PlacementFile {
             if (!(row instanceof JsonObject object)) {
                 throw new IllegalArgumentException("a placement must be an object");
             }
-            placements.add(placement(object));
+            placements.add(placement(object, version));
         }
         return placements;
     }
 
-    private static Placement placement(JsonObject row) {
+    private static Placement placement(JsonObject row, int version) {
         BlockKey pos = new BlockKey(string(row, "dimension"), number(row, "x").intValueExact(),
                 number(row, "y").intValueExact(), number(row, "z").intValueExact());
         return new Placement(pos, string(row, "group"), UUID.fromString(string(row, "owner")),
-                number(row, "placedAt").longValueExact());
+                number(row, "placedAt").longValueExact(), version == LEGACY_VERSION ? null : teamId(row));
+    }
+
+    private static UUID teamId(JsonObject row) {
+        return row.get("teamId") instanceof JsonNull ? null : UUID.fromString(string(row, "teamId"));
     }
 
     private static String string(JsonObject object, String key) {
