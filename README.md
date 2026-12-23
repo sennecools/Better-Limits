@@ -5,10 +5,12 @@
 
 **Placement limits per player and per FTB team for NeoForge servers.**
 
-[![Minecraft version](https://img.shields.io/badge/minecraft-1.21.1-62B47A)](https://github.com/sennecools/Better-Limits)
-[![Loader](https://img.shields.io/badge/loader-NeoForge-F16436)](https://github.com/sennecools/Better-Limits)
-![Side](https://img.shields.io/badge/side-server--side-4FACFE)
-[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+[![CI](https://github.com/sennecools/Better-Limits/actions/workflows/ci.yml/badge.svg)](https://github.com/sennecools/Better-Limits/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/sennecools/Better-Limits?label=version&color=blue)](https://github.com/sennecools/Better-Limits/releases)
+[![Minecraft 1.21.1](https://img.shields.io/badge/minecraft-1.21.1-62B47A)](#compatibility)
+[![NeoForge 21.1.234+](https://img.shields.io/badge/NeoForge-21.1.234%2B-F16436)](#compatibility)
+[![Server-side](https://img.shields.io/badge/side-server--side-4FACFE)](#compatibility)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 </div>
 
@@ -35,16 +37,18 @@ count while building and can find every block they placed.
 - **No team hopping:** a block in a claim counts for the team that owns the claim, also after the player who placed it
   leaves the party.
 - **Automation is covered:** by default, machines that place as a fake player cannot place limited blocks. Other
-  non-player placements count for the owner of the FTB Chunks claim, and are refused outside claims. This includes mods
-  that write blocks straight into the world.
-- **Unclaim clean-up:** when a chunk is unclaimed, its tracked limited blocks drop as items.
+  non-player placements count for the owner of the FTB Chunks claim, and are refused outside claims.
+- **No packing or pasting around limits:** limited blocks from a Mekanism Cardboard Box, Building Gadgets 2 or an Oritech
+  placer are checked before they appear in the world.
+- **Unclaim drop queue:** when a chunk is unclaimed, its tracked limited blocks drop as items. Unloaded chunks wait in a
+  queue that survives restarts.
 - **Clear feedback:** `Soul Surge: 5/8 (Team: 11/16)` in the action bar when placing or holding a limited block.
 - **`/limits` menu:** your blocks and your team's blocks with coordinates and distance.
 - **Highlight:** outlines one block through walls for 20 seconds, only for the player who asked. Works up to 256 blocks
   away in the same dimension.
 - **Self-cleaning:** records of blocks that no longer exist are removed when a limit is hit and when `/limits` opens.
 
-## Installation
+## Quick start
 
 1. Put `betterlimits-neoforge-1.21.1-<version>.jar` in the server's `mods` folder. Get it from the
    [releases page](https://github.com/sennecools/Better-Limits/releases) or [build it yourself](#building).
@@ -201,13 +205,18 @@ This needs FTB Chunks. Without it, players can place limited blocks anywhere, wi
 
 ## Building
 
-You need Java 21. On Windows, use `gradlew.bat` instead of `./gradlew`.
+You need Git and Java 21. On Windows, use `gradlew.bat` instead of `./gradlew`.
 
-```
+```sh
+git clone https://github.com/sennecools/Better-Limits.git
+cd Better-Limits
 ./gradlew test build
 ```
 
 The jar ends up in `build/libs`. Use the one without `-sources` in its name.
+
+[CI](https://github.com/sennecools/Better-Limits/actions/workflows/ci.yml) runs the same build and tests for every push to
+`main` and every pull request, and keeps the jar as an artifact.
 
 ## License
 
