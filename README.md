@@ -218,6 +218,9 @@ The jar ends up in `build/libs`. Use the one without `-sources` in its name.
 [CI](https://github.com/sennecools/Better-Limits/actions/workflows/ci.yml) runs the same build and tests for every push to
 `main` and every pull request, and keeps the jar as an artifact.
 
+Pushing a `v*` tag builds, tests and publishes a GitHub release. Set `mod_version` in `gradle.properties` to the same
+version first, because the jar is named after it.
+
 ## License
 
 [MIT](LICENSE)
